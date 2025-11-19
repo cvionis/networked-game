@@ -1,27 +1,33 @@
 Timeline: 4 Weeks
-- Week 1: Research, referencing, lower-level APIs 
+- Week 1: Research, referencing, lower-level APIs
 - Week 2: Begin implementing core gameplay and networking
-- Weel 3: Finish implementing core gameplay and networking 
+- Weel 3: Finish implementing core gameplay and networking
 - Weel 4: Cleanup and visual/feel polish
 
 Goals (Technical):
-- Quake-style networked multiplayer 
+- Quake-style networked multiplayer
 
 - Particle system
 - D3D11 backend for renderer
 
 ---
 
-Game: 
+Game:
 - Each player gets a username and can join the game's single server.
-	* Idea: Enclosed arena, above view. Map can have a few walls. Each player gets 
-	  one bullet. Bullets bounce and get gradually faster and charged (do more damage) 
+	* Idea: Enclosed arena, above view. Map can have a few walls. Each player gets
+	  one bullet. Bullets bounce and get gradually faster and charged (do more damage)
 	  as they bounce. Players have lives. Shot bullets can be collected by the player
 		it originated from.
-	* Idea: Enclosed arena, above view. Map can have a few walls. A single bomb 
+	* Idea: Enclosed arena, above view. Map can have a few walls. A single bomb
 		("hot potato") starts at a random player. Players can throw the hot potato in a given
-		direction and catch it. The hot potato detonates in a random number of seconds 
-		within a particular range of values. If a player is within a certain radius to the 
-		hot potato when it detonates, he gets blown up and is eliminated. Last player 
-		standing wins. Walls block explosions. Pros: Better opportunity for particle 
+		direction and catch it. The hot potato detonates in a random number of seconds
+		within a particular range of values. If a player is within a certain radius to the
+		hot potato when it detonates, he gets blown up and is eliminated. Last player
+		standing wins. Walls block explosions. Pros: Better opportunity for particle
 		system (explosions); can give bomb a trail.
+
+---
+
+Misc:
+- Sort batches/draw calls correctly (order in which they're drawn)
+- Convert to C++20
