@@ -8,6 +8,15 @@
 #include "font/font_inc.cpp"
 #include "render/render_inc.cpp"
 
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <stdio.h>
+#pragma comment(lib, "Ws2_32.lib")
+
+#define SV_PORT 27015
+#define CL_TICK_RATE 120
+
 struct ClientState {
   Arena *arena;
   OS_Handle window;
@@ -18,6 +27,16 @@ struct ClientState {
 };
 
 global ClientState client;
+
+function F32
+get_frame_time_seconds(void)
+{
+  static F64 prev_ticks = 0;
+  F64 curr_ticks = os_get_ticks();
+  F32 delta_time = (F32)(curr_ticks - prev_ticks) / (F32)os_get_ticks_frequency();
+  prev_ticks = curr_ticks;
+  return delta_time;
+}
 
 function void
 cl_update(void)
@@ -72,10 +91,47 @@ entry_point(void)
   client.renderer = r_context_alloc();
   client.font = r_font_ttf_parse_and_bake(client.arena, S8("../data/fonts/Ithaca.ttf"));
 
+  WSAData wsa;
+  WSAStartup(MAKEWORD(2,2), &wsa);
+
+  SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  // Set to non-blocking
+  U64 mode = 1;
+  ioctlsocket(sock, FIONBIO, (u_long *)&mode);
+
+  struct sockaddr_in server = {};
+  server.sin_family = AF_INET;
+  server.sin_port = htons(SV_PORT);
+  inet_pton(AF_INET, "127.0.0.1", &server.sin_addr);
+
+  F32 tick_timer = 0;
+  F32 seconds_per_tick = 1.f / CL_TICK_RATE;
+
   while (!client.quit) {
-    cl_update();
+    F32 delta_time = get_frame_time_seconds();
+    tick_timer += delta_time;
+
+    if (tick_timer > seconds_per_tick) {
+      tick_timer -= seconds_per_tick;
+
+      char data[] = "Hello from the client!";
+      sendto(sock, data, sizeof(data), 0, (const sockaddr *)&server, sizeof(server));
+
+      char buff[1024];
+      struct sockaddr_in from;
+      U64 from_size = sizeof(from);
+
+      U64 bytes_received = recvfrom(sock, buff, sizeof(buff), 0, (sockaddr *)&server, (int *)&from_size);
+      if ((bytes_received != SOCKET_ERROR) && (bytes_received > 0)) {
+        buff[bytes_received] = 0;
+        printf("[Client] Received: \"%s\"\n", buff);
+      }
+    }
     cl_render();
   }
+
+  closesocket(sock);
+  WSACleanup();
 
   r_context_release(client.renderer);
   os_window_close(client.window);

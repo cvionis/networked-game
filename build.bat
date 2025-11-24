@@ -37,8 +37,8 @@ if "%release%"=="1" (
 set client_exe_name=client.exe
 set server_exe_name=server.exe
 
-set client_build_flags=/DR_BACKEND_GL=1 /DBUILD_CLI=0 /DBUILD_DEBUG=%debug%
-set server_build_dlags=/DBUILD_CLI=1 /DBUILD_DEBUG=%debug%
+set client_build_flags=/DR_BACKEND_GL=1 /DBUILD_CLI=1 /DBUILD_DEBUG=%debug%
+set server_build_flags=/DBUILD_CLI=1 /DBUILD_DEBUG=%debug%
 
 set cl_warning_flags=/D_CRT_SECURE_NO_WARNINGS /wd4201 /wd4456 /wd4505 /W4
 set cl_common=/nologo /FC /Zi /diagnostics:caret /std:c++17
