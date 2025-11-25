@@ -2,11 +2,13 @@
 #include "os/os_inc.h"
 #include "font/font_inc.h"
 #include "render/render_inc.h"
+#include "net/net_inc.h"
 
 #include "base/base_inc.cpp"
 #include "os/os_inc.cpp"
 #include "font/font_inc.cpp"
 #include "render/render_inc.cpp"
+#include "net/net_inc.cpp"
 
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
