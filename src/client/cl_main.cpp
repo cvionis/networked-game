@@ -17,11 +17,138 @@
 #define SV_PORT 27015
 #define CL_TICK_RATE 120
 
+enum Key {
+  Key_Null,
+  Key_Esc,
+  Key_Space,
+  Key_Enter,
+  Key_Up,
+  Key_Left,
+  Key_Down,
+  Key_Right,
+  Key_W,
+  Key_A,
+  Key_S,
+  Key_D,
+  Key_Q,
+  Key_E,
+  Key_R,
+  Key_Z,
+  Key_0,
+  Key_1,
+  Key_2,
+  Key_3,
+  Key_4,
+  Key_5,
+  Key_6,
+  Key_7,
+  Key_8,
+  Key_9,
+  Key_F1,
+  Key_F2,
+  Key_F3,
+  Key_F4,
+  Key_F5,
+  Key_F6,
+  Key_F7,
+  Key_F8,
+  Key_F9,
+  Key_F10,
+  Key_F11,
+  Key_F12,
+  Key_Minus,
+  Key_COUNT,
+};
+
+enum MouseButton {
+  MouseButton_Null,
+  MouseButton_Left,
+  MouseButton_Middle,
+  MouseButton_Right,
+  MouseButton_COUNT,
+};
+
+struct Input {
+  B32 keys[Key_COUNT];
+  struct {
+    S32 x;
+    S32 y;
+    B32 buttons[MouseButton_COUNT];
+  }mouse;
+};
+
+function void
+cl_get_input(OS_Handle window, Input *input, OS_EventList *events)
+{
+  for (OS_Event *e = events->first; e != 0; e = e->next) {
+    Key slot = Key_Null;
+    MouseButton mouse_slot = MouseButton_Null;
+
+    switch (e->key) {
+      case OS_Key_Esc:   { slot = Key_Esc;   }break;
+      case OS_Key_Space: { slot = Key_Space; }break;
+      case OS_Key_Enter: { slot = Key_Enter; }break;
+      case OS_Key_Up:    { slot = Key_Up;    }break;
+      case OS_Key_Down:  { slot = Key_Down;  }break;
+      case OS_Key_Left:  { slot = Key_Left;  }break;
+      case OS_Key_Right: { slot = Key_Right; }break;
+      case OS_Key_W:     { slot = Key_W;     }break;
+      case OS_Key_A:     { slot = Key_A;     }break;
+      case OS_Key_S:     { slot = Key_S;     }break;
+      case OS_Key_D:     { slot = Key_D;     }break;
+      case OS_Key_Q:     { slot = Key_Q;     }break;
+      case OS_Key_E:     { slot = Key_E;     }break;
+      case OS_Key_R:     { slot = Key_R;     }break;
+      case OS_Key_Z:     { slot = Key_Z;     }break;
+      case OS_Key_0:     { slot = Key_0;     }break;
+      case OS_Key_1:     { slot = Key_1;     }break;
+      case OS_Key_2:     { slot = Key_2;     }break;
+      case OS_Key_3:     { slot = Key_3;     }break;
+      case OS_Key_4:     { slot = Key_4;     }break;
+      case OS_Key_5:     { slot = Key_5;     }break;
+      case OS_Key_6:     { slot = Key_6;     }break;
+      case OS_Key_7:     { slot = Key_7;     }break;
+      case OS_Key_8:     { slot = Key_8;     }break;
+      case OS_Key_9:     { slot = Key_9;     }break;
+      case OS_Key_F1:    { slot = Key_F1;    }break;
+      case OS_Key_F2:    { slot = Key_F2;    }break;
+      case OS_Key_F3:    { slot = Key_F3;    }break;
+      case OS_Key_F4:    { slot = Key_F4;    }break;
+      case OS_Key_F5:    { slot = Key_F5;    }break;
+      case OS_Key_F6:    { slot = Key_F6;    }break;
+      case OS_Key_F7:    { slot = Key_F7;    }break;
+      case OS_Key_F8:    { slot = Key_F8;    }break;
+      case OS_Key_F9:    { slot = Key_F9;    }break;
+      case OS_Key_F10:   { slot = Key_F10;   }break;
+      case OS_Key_F11:   { slot = Key_F11;   }break;
+      case OS_Key_F12:   { slot = Key_F12;   }break;
+      case OS_Key_Minus: { slot = Key_Minus; }break;
+
+      case OS_Key_MouseLeft:   { mouse_slot = MouseButton_Left;   }break;
+      case OS_Key_MouseMiddle: { mouse_slot = MouseButton_Middle; }break;
+      case OS_Key_MouseRight:  { mouse_slot = MouseButton_Right;  }break;
+    }
+
+    switch (e->kind) {
+      case OS_EventKind_KeyPress:   { input->keys[slot] = 1; }break;
+      case OS_EventKind_KeyRelease: { input->keys[slot] = 0; }break;
+
+      case OS_EventKind_MousePress:   { input->mouse.buttons[mouse_slot] = 1; }break;
+      case OS_EventKind_MouseRelease: { input->mouse.buttons[mouse_slot] = 0; }break;
+    }
+  }
+
+  V2S32 mouse_pos = os_window_cursor_pos(window);
+  input->mouse.x = mouse_pos.x;
+  input->mouse.y = mouse_pos.y;
+}
+
 struct ClientState {
   Arena *arena;
   OS_Handle window;
   R_Context *renderer;
   R_Font *font;
+  Input input;
 
   B32 quit;
 };
@@ -39,19 +166,6 @@ get_frame_time_seconds(void)
 }
 
 function void
-cl_update(void)
-{
-  OS_Handle window = client.window;
-
-  OS_EventList *events = os_get_events();
-  for (OS_Event *e = events->first; e != 0; e = e->next) {
-    if (e->kind == OS_EventKind_WindowClose) {
-      client.quit = 1;
-    }
-  }
-}
-
-function void
 cl_render(void)
 {
   OS_Handle window = client.window;
@@ -60,10 +174,11 @@ cl_render(void)
   r_set_clear_color(v4f32(0.128f,0.005f,0.005f,1));
   r_set_viewport(os_window_client_rect(window));
   r_begin_frame(renderer);
+
   {
     R_Quad quad = {};
     quad.rect = rect_f32(16, 16, 16 + 128, 16 + 128);
-    quad.corner_softness = 0.5f;
+    quad.corner_softness = 1.f;
     quad.radius = 5.f;
     quad.colors[0] =
     quad.colors[1] =
@@ -71,7 +186,7 @@ cl_render(void)
     quad.colors[3] = v4f32(1.f,1.f,1.f,1.f);
     r_quad(renderer, &quad, 0);
 
-    r_text(renderer, S8("Hello"), client.font, 32, v2f32(16, 256), v4f32(1.f,1.f,1.f,1.f), 0);
+    r_text(renderer, S8("Hello!"), client.font, 32, v2f32(16, 256), v4f32(1.f,1.f,1.f,1.f), 0);
   }
   r_flush(renderer);
   r_end_frame(renderer);
@@ -108,6 +223,14 @@ entry_point(void)
   F32 seconds_per_tick = 1.f / CL_TICK_RATE;
 
   while (!client.quit) {
+    OS_EventList *events = os_get_events();
+    for (OS_Event *e = events->first; e != 0; e = e->next) {
+      if (e->kind == OS_EventKind_WindowClose) {
+        client.quit = 1;
+      }
+    }
+    cl_get_input(client.window, &client.input, events);
+
     F32 delta_time = get_frame_time_seconds();
     tick_timer += delta_time;
 
