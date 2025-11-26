@@ -244,7 +244,7 @@ entry_point(void)
       tick_timer -= seconds_per_tick;
 
       U8 data[] = "Hello from the client!";
-      net_send_to(&sock, data, sizeof(data), &server);
+      net_send_to(&sock, data, sizeof(data), server);
 
       U8 buff[1024];
       S32 bytes_received = net_receive_from(&sock, buff, sizeof(buff), &server);

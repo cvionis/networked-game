@@ -58,7 +58,7 @@ entry_point(void)
   addr.port = net_order_u16(SV_PORT);
   addr.ip_addr = net_ip_any();
 
-  net_socket_bind_addr(&sock, &addr);
+  net_socket_bind_addr(&sock, addr);
   net_socket_set_nonblocking(&sock, 1);
 
   printf("Listening on port %d\n", SV_PORT);
@@ -89,7 +89,7 @@ entry_point(void)
 
         if (client_known) {
           U8 snapshot[] = "Snapshot from the server!";
-          net_send_to(&sock, snapshot, sizeof(snapshot), &client_addr);
+          net_send_to(&sock, snapshot, sizeof(snapshot), client_addr);
         }
       }
     }

@@ -32,8 +32,6 @@ struct NET_IPAddress {
   U32 v; // Network-order integer representation of ip address
 };
 
-// @Note: Don't differentiate between sockaddr and sockaddr_in.
-
 struct NET_SocketAddress {
   NET_AddressFamily family;
   NET_IPAddress ip_addr;
@@ -45,7 +43,7 @@ struct NET_Socket {
   NET_SocketType type;
   NET_Protocol protocol;
   NET_SocketAddress addr;
-  U64 h;
+  U64 h; // Platform-specific handle
 };
 
 static void net_init(void);
@@ -53,11 +51,11 @@ static void net_shutdown(void);
 
 static NET_Socket net_socket_open(NET_AddressFamily family, NET_SocketType type, NET_Protocol protocol);
 static void net_socket_close(NET_Socket *socket);
-static B32 net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress *addr);
+static B32 net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr);
 static void net_socket_set_nonblocking(NET_Socket *socket, B32 toggle);
 
-static void net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *dst);
-static S32 net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *src);
+static void net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress addr);
+static S32 net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *addr);
 
 // Helpers
 static NET_IPAddress net_ip_addr(String8 str, NET_AddressFamily family);

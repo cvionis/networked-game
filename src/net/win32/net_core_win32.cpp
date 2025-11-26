@@ -217,10 +217,10 @@ net_socket_bind_addr(&socket, addr);
  */
 
 static B32
-net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress *addr)
+net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr)
 {
   U64 h = socket->h;
-  sockaddr_in win32_addr = net_win32_sockaddr_in(addr);
+  sockaddr_in win32_addr = net_win32_sockaddr_in(&addr);
   U32 win32_addr_size = sizeof(win32_addr);
 
   B32 result = bind(h, (const sockaddr *)&win32_addr, win32_addr_size);
@@ -228,28 +228,27 @@ net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress *addr)
 }
 
 static void
-net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *dst)
+net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress addr)
 {
   U64 h = socket->h;
-  sockaddr_in win32_dst = net_win32_sockaddr_in(dst);
-  S32 res = sendto(h, (const char *)data, (int)size, 0, (const sockaddr *)&win32_dst, sizeof(win32_dst));
-  int err = WSAGetLastError();
-  (void)err;
+  sockaddr_in win32_addr = net_win32_sockaddr_in(&addr);
+  sendto(h, (const char *)data, (int)size, 0, (const sockaddr *)&win32_addr, sizeof(win32_addr));
 }
 
 static S32
-net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *src)
+net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *addr)
 {
   S32 bytes_received = 0;
 
   U64 h = socket->h;
-  sockaddr_in win32_src = net_win32_sockaddr_in(src);
-  U64 recv_size = sizeof(win32_src);
+  sockaddr_in win32_addr = net_win32_sockaddr_in(addr);
+  U64 recv_size = sizeof(win32_addr);
 
-  S32 res = recvfrom(h, (char *)data, (int)size, 0, (sockaddr *)&win32_src, (int *)&recv_size);
+  S32 res = recvfrom(h, (char *)data, (int)size, 0, (sockaddr *)&win32_addr, (int *)&recv_size);
   if ((res != SOCKET_ERROR) && (res > 0)) {
-    *src = net_socket_addr_from_win32(&win32_src);
+    *addr = net_socket_addr_from_win32(&win32_addr);
     bytes_received = res;
   }
+
   return bytes_received;
 }
