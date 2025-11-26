@@ -57,8 +57,8 @@ static B32 net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr);
 static void net_socket_set_nonblocking(NET_Socket *socket, B32 toggle);
 
 static void net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *dst);
-static void net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *src);
+static S32 net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *src);
 
 // Helpers
-static NET_IPAddress net_ip_addr(String8 str);
+static NET_IPAddress net_ip_addr(String8 str, NET_AddressFamily family);
 static U16 net_order_u16(U16 v);

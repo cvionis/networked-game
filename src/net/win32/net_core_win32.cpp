@@ -55,6 +55,10 @@ net_win32_in_addr(NET_IPAddress addr)
   return result;
 }
 
+// @Note: Shouldn't ever use this directly, as it doesn't contain
+// all the information our socket addresses need. sockaddr is used
+// as a generic interface, which sockaddr_in implements.
+#if 0
 static sockaddr
 net_win32_sockaddr(NET_SocketAddress *addr)
 {
@@ -62,6 +66,7 @@ net_win32_sockaddr(NET_SocketAddress *addr)
   result.sa_family = net_win32_address_family(addr->family);
   return result;
 }
+#endif
 
 static sockaddr_in
 net_win32_sockaddr_in(NET_SocketAddress *addr)
@@ -129,6 +134,14 @@ net_socket_open(NET_AddressFamily family, NET_SocketType type, NET_Protocol prot
 }
 
 static void
+net_socket_close(NET_Socket *socket)
+{
+  U64 h = socket->h;
+  closesocket(h);
+  MemoryZeroStruct(socket);
+}
+
+static void
 net_socket_set_nonblocking(NET_Socket *socket, B32 toggle)
 {
   U64 h = socket->h;
@@ -151,27 +164,35 @@ static B32
 net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr)
 {
   U64 h = socket->h;
-  const sockaddr win32_addr = net_win32_sockaddr(&addr);
+  sockaddr_in win32_addr = net_win32_sockaddr_in(&addr);
   U32 win32_addr_size = sizeof(win32_addr);
 
-  B32 result = bind(h, &win32_addr, win32_addr_size);
+  B32 result = bind(h, (const sockaddr *)&win32_addr, win32_addr_size);
   return result;
 }
 
-// @Todo: Return status
 static void
 net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *dst)
 {
   U64 h = socket->h;
-  const sockaddr win32_dst = net_win32_sockaddr(dst);
-  sendto(h, (const char *)data, (int)size, 0, &win32_dst, sizeof(win32_dst));
+  sockaddr_in win32_dst = net_win32_sockaddr_in(dst);
+  S32 res = sendto(h, (const char *)data, (int)size, 0, (const sockaddr *)&win32_dst, sizeof(win32_dst));
+  int err = WSAGetLastError();
+  (void)err;
 }
 
-// @Todo: Return status
-static void
+static S32
 net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *src)
 {
+  S32 bytes_received = 0;
+
   U64 h = socket->h;
-  const sockaddr win32_src = net_win32_sockaddr(src);
-  sendto(h, (const char *)data, (int)size, 0, &win32_src, sizeof(win32_src));
+  sockaddr_in win32_src = net_win32_sockaddr_in(src);
+  U64 recv_size = sizeof(win32_src);
+
+  S32 res = recvfrom(h, (char *)data, (int)size, 0, (sockaddr *)&win32_src, (int *)&recv_size);
+  if ((res != SOCKET_ERROR) && (res > 0)) {
+    bytes_received = res;
+  }
+  return bytes_received;
 }

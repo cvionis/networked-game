@@ -208,18 +208,22 @@ entry_point(void)
   client.renderer = r_context_alloc();
   client.font = r_font_ttf_parse_and_bake(client.arena, S8("../data/fonts/Ithaca.ttf"));
 
-  WSAData wsa;
-  WSAStartup(MAKEWORD(2,2), &wsa);
+  net_init();
 
-  SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-  // Set to non-blocking
-  U64 mode = 1;
-  ioctlsocket(sock, FIONBIO, (u_long *)&mode);
+  NET_Socket sock = net_socket_open(
+    NET_AddressFamily_IPV4,
+    NET_SocketType_Datagram,
+    NET_Protocol_UDP);
 
-  struct sockaddr_in server = {};
-  server.sin_family = AF_INET;
-  server.sin_port = htons(SV_PORT);
-  inet_pton(AF_INET, "127.0.0.1", &server.sin_addr);
+  net_socket_set_nonblocking(&sock, 1);
+
+  // @Todo: No sockaddr helper function; always use sockaddr_in and cast.
+  // use inet_addr() for net_ip_addr() impl
+
+  NET_SocketAddress server = {};
+  server.family = NET_AddressFamily_IPV4;
+  server.port = net_order_u16(SV_PORT);
+  server.ip_addr = net_ip_addr(S8("127.0.0.1"), NET_AddressFamily_IPV4);
 
   F32 tick_timer = 0;
   F32 seconds_per_tick = 1.f / CL_TICK_RATE;
@@ -239,24 +243,22 @@ entry_point(void)
     if (tick_timer > seconds_per_tick) {
       tick_timer -= seconds_per_tick;
 
-      char data[] = "Hello from the client!";
-      sendto(sock, data, sizeof(data), 0, (const sockaddr *)&server, sizeof(server));
+      U8 data[] = "Hello from the client!";
+      net_send_to(&sock, data, sizeof(data), &server);
 
-      char buff[1024];
-      struct sockaddr_in from;
-      U64 from_size = sizeof(from);
-
-      U64 bytes_received = recvfrom(sock, buff, sizeof(buff), 0, (sockaddr *)&server, (int *)&from_size);
-      if ((bytes_received != SOCKET_ERROR) && (bytes_received > 0)) {
+      U8 buff[1024];
+      S32 bytes_received = net_receive_from(&sock, buff, sizeof(buff), &server);
+      if (bytes_received > 0) {
         buff[bytes_received] = 0;
         printf("[Client] Received: \"%s\"\n", buff);
       }
     }
+
     cl_render();
   }
 
-  closesocket(sock);
-  WSACleanup();
+  net_socket_close(&sock);
+  net_shutdown();
 
   r_context_release(client.renderer);
   os_window_close(client.window);
