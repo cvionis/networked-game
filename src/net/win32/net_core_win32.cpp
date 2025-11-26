@@ -4,7 +4,11 @@
 #include <stdio.h>
 #pragma comment(lib, "Ws2_32.lib")
 
+// @Todo: Replace U32's with S32's
+
+//
 // Internal Win32 helpers
+//
 
 static ADDRESS_FAMILY
 net_win32_address_family(NET_AddressFamily family)
@@ -55,19 +59,60 @@ net_win32_in_addr(NET_IPAddress addr)
   return result;
 }
 
-// @Note: Shouldn't ever use this directly, as it doesn't contain
-// all the information our socket addresses need. sockaddr is used
-// as a generic interface, which sockaddr_in implements.
-#if 0
-static sockaddr
-net_win32_sockaddr(NET_SocketAddress *addr)
+static NET_AddressFamily
+net_address_family_from_win32(ADDRESS_FAMILY family)
 {
-  sockaddr result = {};
-  result.sa_family = net_win32_address_family(addr->family);
+  NET_AddressFamily result = NET_AddressFamily_Unspecified;
+  switch (family) {
+    case AF_INET:  { result = NET_AddressFamily_IPV4; }break;
+    case AF_INET6: { result = NET_AddressFamily_IPV6; }break;
+  }
   return result;
 }
-#endif
 
+static NET_SocketType
+net_socket_type_from_win32(S32 type)
+{
+  NET_SocketType result = NET_SocketType_Unspecified;
+  switch (type) {
+    case SOCK_STREAM: { type = NET_SocketType_Stream;   }break;
+    case SOCK_DGRAM:  { type = NET_SocketType_Datagram; }break;
+    case SOCK_RAW:    { type = NET_SocketType_Raw;      }break;
+  }
+
+  return result;
+}
+
+static NET_Protocol
+net_protocol_from_win32(S32 protocol)
+{
+  NET_Protocol result = NET_Protocol_Unspecified;
+  switch (protocol) {
+    case IPPROTO_ICMP: { result = NET_Protocol_ICMP; }break;
+    case IPPROTO_TCP:  { result = NET_Protocol_TCP;  }break;
+    case IPPROTO_UDP:  { result = NET_Protocol_UDP;  }break;
+  }
+  return result;
+}
+
+static NET_SocketAddress
+net_socket_addr_from_win32(sockaddr_in *addr)
+{
+  NET_SocketAddress result = {};
+
+  result.family = net_address_family_from_win32(addr->sin_family);
+  result.port = addr->sin_port;
+
+  result.ip_addr.v = addr->sin_addr.s_addr;
+  // @Todo: Determine if this is necessary
+  // result.ip_addr.str = ...;
+
+  return result;
+}
+
+// @Note: Shouldn't ever use sockaddr directly, as it doesn't contain
+// all the information our socket addresses need. sockaddr is used
+// as a generic interface, which sockaddr_in implements.
 static sockaddr_in
 net_win32_sockaddr_in(NET_SocketAddress *addr)
 {
@@ -78,7 +123,9 @@ net_win32_sockaddr_in(NET_SocketAddress *addr)
   return result;
 }
 
+//
 // Helper functions
+//
 
 static NET_IPAddress
 net_ip_addr(String8 str, NET_AddressFamily family)
@@ -91,6 +138,13 @@ net_ip_addr(String8 str, NET_AddressFamily family)
   return result;
 }
 
+static NET_IPAddress
+net_ip_any(void)
+{
+  NET_IPAddress result = {};
+  return result;
+}
+
 static U16
 net_order_u16(U16 v)
 {
@@ -98,7 +152,9 @@ net_order_u16(U16 v)
   return result;
 }
 
-// Networking API
+//
+// Core networking API
+//
 
 static void
 net_init(void)
@@ -161,10 +217,10 @@ net_socket_bind_addr(&socket, addr);
  */
 
 static B32
-net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr)
+net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress *addr)
 {
   U64 h = socket->h;
-  sockaddr_in win32_addr = net_win32_sockaddr_in(&addr);
+  sockaddr_in win32_addr = net_win32_sockaddr_in(addr);
   U32 win32_addr_size = sizeof(win32_addr);
 
   B32 result = bind(h, (const sockaddr *)&win32_addr, win32_addr_size);
@@ -192,6 +248,7 @@ net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *src)
 
   S32 res = recvfrom(h, (char *)data, (int)size, 0, (sockaddr *)&win32_src, (int *)&recv_size);
   if ((res != SOCKET_ERROR) && (res > 0)) {
+    *src = net_socket_addr_from_win32(&win32_src);
     bytes_received = res;
   }
   return bytes_received;

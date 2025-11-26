@@ -1,8 +1,10 @@
 #include "base/base_inc.h"
 #include "os/os_inc.h"
+#include "net/net_inc.h"
 
 #include "base/base_inc.cpp"
 #include "os/os_inc.cpp"
+#include "net/net_inc.cpp"
 
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
@@ -43,41 +45,38 @@ entry_point(void)
 
   server.arena = arena_alloc_default();
 
-  WSADATA wsa;
-  WSAStartup(MAKEWORD(2,2), &wsa);
+  net_init();
 
-  SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+  NET_Socket sock = net_socket_open(
+    NET_AddressFamily_IPV4,
+    NET_SocketType_Datagram,
+    NET_Protocol_UDP
+  );
 
-  struct sockaddr_in addr = {};
-  addr.sin_family = AF_INET;
-  addr.sin_port = htons(SV_PORT);
-  addr.sin_addr.s_addr = INADDR_ANY;
-  bind(sock, (const sockaddr *)&addr, sizeof(addr));
+  NET_SocketAddress addr = {};
+  addr.family = NET_AddressFamily_IPV4;
+  addr.port = net_order_u16(SV_PORT);
+  addr.ip_addr = net_ip_any();
 
-  // Set to non-blocking
-  U64 mode = 1;
-  ioctlsocket(sock, FIONBIO, (u_long *)&mode);
+  net_socket_bind_addr(&sock, &addr);
+  net_socket_set_nonblocking(&sock, 1);
 
   printf("Listening on port %d\n", SV_PORT);
 
-  struct sockaddr_in client_addr;
+  NET_SocketAddress client_addr = {};
   B32 client_known = 0;
 
   F32 tick_timer = 0;
   F32 seconds_per_tick = 1.f / SV_TICK_RATE;
 
   while (!server.quit) {
-    char buff[1024];
+    U8 buff[1024];
 
-    struct sockaddr_in from;
-    U64 from_size = sizeof(from);
-
-    U64 bytes_received = recvfrom(sock, buff, sizeof(buff), 0, (sockaddr *)&from, (int *)&from_size);
-    if (bytes_received != SOCKET_ERROR) {
-      if (bytes_received > 0) {
-        buff[bytes_received] = 0;
-        printf("[Server] Received: \"%s\"\n", buff);
-      }
+    NET_SocketAddress from;
+    S32 bytes_received = net_receive_from(&sock, buff, sizeof(buff), &from);
+    if (bytes_received > 0) {
+      buff[bytes_received] = 0;
+      printf("[Server] Received: \"%s\"\n", buff);
 
       client_addr = from;
       client_known = 1;
@@ -89,8 +88,8 @@ entry_point(void)
         tick_timer -= seconds_per_tick;
 
         if (client_known) {
-          char snapshot[] = "Snapshot from the server!";
-          sendto(sock, snapshot, sizeof(snapshot), 0, (const sockaddr *)&client_addr, sizeof(client_addr));
+          U8 snapshot[] = "Snapshot from the server!";
+          net_send_to(&sock, snapshot, sizeof(snapshot), &client_addr);
         }
       }
     }
