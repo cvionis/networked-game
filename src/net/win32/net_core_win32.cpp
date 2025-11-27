@@ -227,12 +227,20 @@ net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr)
   return result;
 }
 
-static void
+static S32
 net_send_to(NET_Socket *socket, void *data, U64 size, NET_SocketAddress addr)
 {
+  S32 bytes_sent = 0;
+
   U64 h = socket->h;
   sockaddr_in win32_addr = net_win32_sockaddr_in(&addr);
-  sendto(h, (const char *)data, (int)size, 0, (const sockaddr *)&win32_addr, sizeof(win32_addr));
+  S32 res = sendto(h, (const char *)data, (int)size, 0, (const sockaddr *)&win32_addr, sizeof(win32_addr));
+
+  if ((res != SOCKET_ERROR) && (res > 0)) {
+    bytes_sent = res;
+  }
+
+  return bytes_sent;
 }
 
 static S32

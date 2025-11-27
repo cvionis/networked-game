@@ -1,3 +1,8 @@
+
+RESUME: when new client joins, first client's world isn't reflecting that.
+
+---
+
 [ ] Store world state on server
 [ ] Broadcast that world state to a single client which will render that (static) world state
 [ ] Accept multiple clients, broadcast that world state to each connected client which will each render that (static) world state

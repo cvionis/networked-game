@@ -119,10 +119,10 @@ entry_point(void)
           cl->id = server.clients_count;
           cl->entity = server.world.entities_count;
 
-          // Spawn a new entitiy in the world for the new client
+          // Spawn a new entitiy in the world for the newly-connected client
           Entity *ent = &server.world.entities[server.world.entities_count];
           F32 pos_x = 500.f;
-          F32 pos_y = 500.f + 100.f * server.world.entities_count;
+          F32 pos_y = 100.f + 100.f * server.world.entities_count;
           ent->position = v2f32(pos_x, pos_y);
           ent->health = 100;
 
@@ -150,42 +150,22 @@ entry_point(void)
       S32 ent_count = server.world.entities_count;
       for (S32 ent_idx = 0; ent_idx < ent_count; ent_idx += 1) {
         Entity *ent = &server.world.entities[ent_idx];
-        ent->position.x += delta_time * 0.1f;
+        if (ent->health > 0) {
+          ent->position.x += 6.f * delta_time + 2.f*ent_idx;
+        }
       }
 
       S32 cl_count = server.clients_count;
       World snapshot = server.world;
       for (S32 cl_idx = 0; cl_idx < cl_count; cl_idx += 1) {
         Client *cl = &server.clients[cl_idx];
-        net_send_to(&sock, &snapshot, sizeof(snapshot), cl->addr);
+        S32 bytes_sent = net_send_to(&sock, &snapshot, sizeof(snapshot), cl->addr);
+        printf("Bytes sent to client %d: %d\n", cl_idx, bytes_sent);
       }
     }
 
-    #if 0
-    U8 buff[1024];
-    NET_SocketAddress from;
-    S32 bytes_received = net_receive_from(&sock, buff, sizeof(buff), &from);
-    if (bytes_received > 0) {
-      buff[bytes_received] = 0;
-      printf("[Server] Received: \"%s\"\n", buff);
-
-      client_addr = from;
-      client_known = 1;
-
-      F32 delta_time = get_frame_time_seconds();
-      tick_timer += delta_time;
-
-      if (tick_timer > seconds_per_tick) {
-        tick_timer -= seconds_per_tick;
-
-        if (client_known) {
-          U8 snapshot[] = "Snapshot from the server!";
-          net_send_to(&sock, snapshot, sizeof(snapshot), client_addr);
-        }
-      }
-    }
-    #endif
-
+    // @Todo: Without this, game world is not properly syncing across each client. Why?
+    Sleep(1000);
   }
 
   arena_release(server.arena);

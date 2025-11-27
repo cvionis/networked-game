@@ -21,6 +21,21 @@
 #define SV_PORT 27015
 #define CL_TICK_RATE 120
 
+// @Note: Just copy and pasting temporarily for testing purposes.
+// World snapshots from server should only include what's necessary
+// for client to render the world.
+
+struct Entity {
+  V2F32 position;
+  S32 health;
+};
+
+#define CL_ENTITIES_MAX 8
+struct World {
+  Entity entities[CL_ENTITIES_MAX];
+  S32 entities_count;
+};
+
 enum Key {
   Key_Null,
   Key_Esc,
@@ -154,6 +169,8 @@ struct ClientState {
   R_Font *font;
   Input input;
 
+  World world;
+
   B32 quit;
 };
 
@@ -179,6 +196,28 @@ cl_render(void)
   r_set_viewport(os_window_client_rect(window));
   r_begin_frame(renderer);
 
+  S32 ent_count = client.world.entities_count;
+  S32 ent_size = 100;
+  for (S32 ent_idx = 0; ent_idx < ent_count; ent_idx += 1) {
+    Entity *ent = &client.world.entities[ent_idx];
+
+    R_Quad quad = {};
+    quad.rect = rect_f32(
+      ent->position.x,
+      ent->position.y,
+      ent->position.x + ent_size,
+      ent->position.y + ent_size
+    );
+
+    quad.corner_softness = 1.f;
+    quad.radius = 5.f;
+    quad.colors[0] =
+    quad.colors[1] =
+    quad.colors[2] =
+    quad.colors[3] = v4f32(1.f,(F32)ent_idx,1.f,1.f);
+    r_quad(renderer, &quad, 0);
+  }
+  #if 0
   {
     R_Quad quad = {};
     quad.rect = rect_f32(16, 16, 16 + 128, 16 + 128);
@@ -192,6 +231,8 @@ cl_render(void)
 
     r_text(renderer, S8("Hello!"), client.font, 32, v2f32(16, 256), v4f32(1.f,1.f,1.f,1.f), 0);
   }
+  #endif
+
   r_flush(renderer);
   r_end_frame(renderer);
 }
@@ -251,14 +292,10 @@ entry_point(void)
       data.kind = PacketKind_Command;
       net_send_to(&sock, &data, sizeof(data), server);
 
-      #if 0
-      U8 buff[1024];
-      S32 bytes_received = net_receive_from(&sock, buff, sizeof(buff), &server);
+      S32 bytes_received = net_receive_from(&sock, &client.world, sizeof(client.world), &server);
       if (bytes_received > 0) {
-        buff[bytes_received] = 0;
-        printf("[Client] Received: \"%s\"\n", buff);
+        printf("%s", "[Client] Received snapshot from server\n");
       }
-      #endif
 
       Sleep(16);
     }

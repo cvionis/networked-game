@@ -57,7 +57,7 @@ static void net_socket_close(NET_Socket *socket);
 static B32 net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr);
 static void net_socket_set_nonblocking(NET_Socket *socket, B32 toggle);
 
-static void net_send_to(NET_Socket *socket, void *data, U64 size, NET_SocketAddress addr);
+static S32 net_send_to(NET_Socket *socket, void *data, U64 size, NET_SocketAddress addr);
 static S32 net_receive_from(NET_Socket *socket, void *data, U64 size, NET_SocketAddress *addr);
 
 // Helpers
