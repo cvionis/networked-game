@@ -228,7 +228,7 @@ net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr)
 }
 
 static void
-net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress addr)
+net_send_to(NET_Socket *socket, void *data, U64 size, NET_SocketAddress addr)
 {
   U64 h = socket->h;
   sockaddr_in win32_addr = net_win32_sockaddr_in(&addr);
@@ -236,7 +236,7 @@ net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress addr)
 }
 
 static S32
-net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *addr)
+net_receive_from(NET_Socket *socket, void *data, U64 size, NET_SocketAddress *addr)
 {
   S32 bytes_received = 0;
 

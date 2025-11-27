@@ -3,12 +3,14 @@
 #include "font/font_inc.h"
 #include "render/render_inc.h"
 #include "net/net_inc.h"
+#include "protocol/protocol_inc.h"
 
 #include "base/base_inc.cpp"
 #include "os/os_inc.cpp"
 #include "font/font_inc.cpp"
 #include "render/render_inc.cpp"
 #include "net/net_inc.cpp"
+#include "protocol/protocol_inc.cpp"
 
 #define WIN32_LEAN_AND_MEAN
 #include <winsock2.h>
@@ -217,13 +219,15 @@ entry_point(void)
 
   net_socket_set_nonblocking(&sock, 1);
 
-  // @Todo: No sockaddr helper function; always use sockaddr_in and cast.
-  // use inet_addr() for net_ip_addr() impl
-
   NET_SocketAddress server = {};
   server.family = NET_AddressFamily_IPV4;
   server.port = net_order_u16(SV_PORT);
   server.ip_addr = net_ip_addr(S8("127.0.0.1"), NET_AddressFamily_IPV4);
+
+  // Send a one-time "connect" packet to register this client on the server
+  PacketHeader data = {};
+  data.kind = PacketKind_Connect;
+  net_send_to(&sock, &data, sizeof(data), server);
 
   F32 tick_timer = 0;
   F32 seconds_per_tick = 1.f / CL_TICK_RATE;
@@ -243,15 +247,20 @@ entry_point(void)
     if (tick_timer > seconds_per_tick) {
       tick_timer -= seconds_per_tick;
 
-      U8 data[] = "Hello from the client!";
-      net_send_to(&sock, data, sizeof(data), server);
+      PacketHeader data = {};
+      data.kind = PacketKind_Command;
+      net_send_to(&sock, &data, sizeof(data), server);
 
+      #if 0
       U8 buff[1024];
       S32 bytes_received = net_receive_from(&sock, buff, sizeof(buff), &server);
       if (bytes_received > 0) {
         buff[bytes_received] = 0;
         printf("[Client] Received: \"%s\"\n", buff);
       }
+      #endif
+
+      Sleep(16);
     }
 
     cl_render();

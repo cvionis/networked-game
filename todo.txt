@@ -1,3 +1,10 @@
+[ ] Store world state on server
+[ ] Broadcast that world state to a single client which will render that (static) world state
+[ ] Accept multiple clients, broadcast that world state to each connected client which will each render that (static) world state
+    - to differentiate between clients, send client id in each UserCmd to server so it knows what client is communicating with it.
+
+---
+
 Timeline: 4 Weeks
 - Week 1: Research, referencing, lower-level APIs
 - Week 2: Begin implementing core gameplay and networking

@@ -32,6 +32,9 @@ struct NET_IPAddress {
   U32 v; // Network-order integer representation of ip address
 };
 
+// @Todo: Can probably reduce redundancy by just making family part of the IP address.
+// It's also kind of weird how we associate a family with IP address, socket address, and
+// sockets themselvse.
 struct NET_SocketAddress {
   NET_AddressFamily family;
   NET_IPAddress ip_addr;
@@ -54,8 +57,8 @@ static void net_socket_close(NET_Socket *socket);
 static B32 net_socket_bind_addr(NET_Socket *socket, NET_SocketAddress addr);
 static void net_socket_set_nonblocking(NET_Socket *socket, B32 toggle);
 
-static void net_send_to(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress addr);
-static S32 net_receive_from(NET_Socket *socket, U8 *data, U64 size, NET_SocketAddress *addr);
+static void net_send_to(NET_Socket *socket, void *data, U64 size, NET_SocketAddress addr);
+static S32 net_receive_from(NET_Socket *socket, void *data, U64 size, NET_SocketAddress *addr);
 
 // Helpers
 static NET_IPAddress net_ip_addr(String8 str, NET_AddressFamily family);

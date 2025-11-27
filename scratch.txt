@@ -1,0 +1,29 @@
+Server
+~ Store list of clients (ip_addr, port)
+~ Store canonical entity list (world)
+
+- Receive and process input packets from clients (recvfrom)
+- Use input to update entities
+- Send changes to client (sendto)
+
+Client
+~ Stores simplified entity list (rendering-specific data)
+
+- Initially: instead of immediately trying to send inputs packets to the server, send a packet communicating
+  that you want to connect to the game. This gives the server the opportunity to register that client into its
+  list of clients, and assign it an entity index and spawn a new entity for it!
+
+- Get user input, send to server
+- Receive latest world snapshot from server (recvfrom) and use that to update client-side world representation
+- Render the client-side world representation
+
+
+What I don't know yet:
+* How data stored in packets should be buffered
+* How I can uniquely identify each client on the server
+  - Each client can choose a username/id, which will be sent in each UserCmd-style packet to the server.
+  - Or, server can assign IDs to clients in the order they connect somehow.
+* How the client stores game state. My initial guess: just stores what's necessary
+  to *render* entities, rather than to simulate them. That is, the client defines a
+  simplified definition of what an "entity" is and stores an array of those to iterate
+  over and render.
