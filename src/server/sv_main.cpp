@@ -15,7 +15,7 @@
 #pragma comment(lib, "Ws2_32.lib")
 
 #define SV_PORT 27015
-#define SV_TICK_RATE 50
+#define SV_TICK_RATE 10
 #define SV_CLIENTS_MAX 8
 #define SV_ENTITIES_MAX 8
 
@@ -29,10 +29,17 @@ struct World {
   S32 entities_count;
 };
 
+#define SV_CMD_BACKUP 256
+
 struct Client {
   NET_SocketAddress addr;
   S32 id;     // Just an index into client array used mostly for debugging
   S32 entity; // Index into entity array
+
+  // Ring buffer for queued user commands
+  U8 inputs[SV_CMD_BACKUP];
+  S32 inputs_write;
+  S32 inputs_read;
 };
 
 struct ServerState {
@@ -47,6 +54,12 @@ struct ServerState {
 };
 
 global ServerState server;
+
+function void
+os_sleep(S32 ms)
+{
+  Sleep(ms);
+}
 
 function F32
 get_frame_time_seconds(void)
@@ -94,10 +107,12 @@ entry_point(void)
   F32 seconds_per_tick = 1.f / SV_TICK_RATE;
 
   while (!server.quit) {
-    NET_SocketAddress addr = {};
-    PacketHeader data = {};
+    F32 delta_time = get_frame_time_seconds();
+    tick_timer += delta_time;
 
-    while (net_receive_from(&sock, &data, sizeof(data), &addr)) {
+    NET_SocketAddress addr = {};
+    U8 recv[1024] = {};
+    while (net_receive_from(&sock, &recv, sizeof(recv), &addr)) {
       Client *cached_client = 0;
 
       // Determine if the client we received this packet from is currently cached
@@ -109,8 +124,9 @@ entry_point(void)
         }
       }
 
-      // 'Connect' packets
-      if (data.kind == PacketKind_Connect) {
+      PacketHeader *hdr = (PacketHeader *)recv;
+      // New client connection
+      if (hdr->kind == PacketKind_Connect) {
         if (!cached_client) {
           Assert(server.clients_count < SV_CLIENTS_MAX);
 
@@ -132,30 +148,60 @@ entry_point(void)
           printf("[Server] Registered new client with id %d\n", cl->id);
         }
       }
-      // 'Command' packets
-      else if (data.kind == PacketKind_Command) {
+      // User command
+      else if (hdr->kind == PacketKind_Command) {
         if (cached_client) {
+          Client *cl = cached_client;
+          UserCommand *cmd = (UserCommand *)recv;
+
+          U8 *inputs = cmd->inputs;
+          S32 inputs_count = cmd->inputs_count;
+          for (S32 input_idx = 0; input_idx < inputs_count; input_idx += 1) {
+            cl->inputs[cl->inputs_write] = inputs[input_idx];
+            cl->inputs_write = (cl->inputs_write + 1) % SV_CMD_BACKUP;
+          }
+
           printf("[Server] Received command from client %d\n", cached_client->id);
         }
       }
     }
 
-    // Simulate the world
-    F32 delta_time = get_frame_time_seconds();
-    tick_timer += delta_time;
-
     if (tick_timer > seconds_per_tick) {
       tick_timer -= seconds_per_tick;
 
+      S32 cl_count = server.clients_count;
+      F32 move_speed = 6.f;
+
+      for (S32 cl_idx = 0; cl_idx < cl_count; cl_idx += 1) {
+        Client *cl = &server.clients[cl_idx];
+        Entity *ent = &server.world.entities[cl->entity];
+
+        while (cl->inputs_read < cl->inputs_write) {
+          U8 input_mask = cl->inputs[cl->inputs_read];
+          cl->inputs_read += 1;
+
+          B32 key_w = !!(input_mask & (1 << 0));
+          B32 key_a = !!(input_mask & (1 << 1));
+          B32 key_s = !!(input_mask & (1 << 2));
+          B32 key_d = !!(input_mask & (1 << 3));
+
+          ent->position.y -= (F32)key_w * move_speed;
+          ent->position.y += (F32)key_s * move_speed;
+          ent->position.x += (F32)key_d * move_speed;
+          ent->position.x -= (F32)key_a * move_speed;
+        }
+      }
+
+      #if 0
       S32 ent_count = server.world.entities_count;
       for (S32 ent_idx = 0; ent_idx < ent_count; ent_idx += 1) {
         Entity *ent = &server.world.entities[ent_idx];
         if (ent->health > 0) {
-          ent->position.x += 6.f * delta_time + 2.f*ent_idx;
+          ent->position.x += 6.f * delta_time + 0.5f*ent_idx;
         }
       }
+      #endif
 
-      S32 cl_count = server.clients_count;
       World snapshot = server.world;
       for (S32 cl_idx = 0; cl_idx < cl_count; cl_idx += 1) {
         Client *cl = &server.clients[cl_idx];
@@ -164,8 +210,7 @@ entry_point(void)
       }
     }
 
-    // @Todo: Without this, game world is not properly syncing across each client. Why?
-    Sleep(1000);
+    os_sleep(1);
   }
 
   arena_release(server.arena);

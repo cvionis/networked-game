@@ -19,7 +19,7 @@
 #pragma comment(lib, "Ws2_32.lib")
 
 #define SV_PORT 27015
-#define CL_TICK_RATE 120
+#define CL_TICK_RATE 60
 
 // @Note: Just copy and pasting temporarily for testing purposes.
 // World snapshots from server should only include what's necessary
@@ -162,6 +162,14 @@ cl_get_input(OS_Handle window, Input *input, OS_EventList *events)
   input->mouse.y = mouse_pos.y;
 }
 
+function B32
+key_pressed(Input *input, Key key)
+{
+  B32 result = input->keys[key];
+  input->keys[key] = 0;
+  return result;
+}
+
 struct ClientState {
   Arena *arena;
   OS_Handle window;
@@ -217,21 +225,6 @@ cl_render(void)
     quad.colors[3] = v4f32(1.f,(F32)ent_idx,1.f,1.f);
     r_quad(renderer, &quad, 0);
   }
-  #if 0
-  {
-    R_Quad quad = {};
-    quad.rect = rect_f32(16, 16, 16 + 128, 16 + 128);
-    quad.corner_softness = 1.f;
-    quad.radius = 5.f;
-    quad.colors[0] =
-    quad.colors[1] =
-    quad.colors[2] =
-    quad.colors[3] = v4f32(1.f,1.f,1.f,1.f);
-    r_quad(renderer, &quad, 0);
-
-    r_text(renderer, S8("Hello!"), client.font, 32, v2f32(16, 256), v4f32(1.f,1.f,1.f,1.f), 0);
-  }
-  #endif
 
   r_flush(renderer);
   r_end_frame(renderer);
@@ -273,6 +266,10 @@ entry_point(void)
   F32 tick_timer = 0;
   F32 seconds_per_tick = 1.f / CL_TICK_RATE;
 
+  // Queue up a a set of inputs to send in the next tick
+  UserCommand cmd = {};
+  cmd.hdr.kind = PacketKind_Command;
+
   while (!client.quit) {
     OS_EventList *events = os_get_events();
     for (OS_Event *e = events->first; e != 0; e = e->next) {
@@ -280,7 +277,21 @@ entry_point(void)
         client.quit = 1;
       }
     }
+
     cl_get_input(client.window, &client.input, events);
+
+    if (cmd.inputs_count < 4) {
+      U8 frame_input_mask = 0;
+      frame_input_mask |= ((key_pressed(&client.input, Key_W)) << 0);
+      frame_input_mask |= ((key_pressed(&client.input, Key_A)) << 1);
+      frame_input_mask |= ((key_pressed(&client.input, Key_S)) << 2);
+      frame_input_mask |= ((key_pressed(&client.input, Key_D)) << 3);
+
+      if (frame_input_mask) {
+        cmd.inputs[cmd.inputs_count] = frame_input_mask;
+        cmd.inputs_count += 1;
+      }
+    }
 
     F32 delta_time = get_frame_time_seconds();
     tick_timer += delta_time;
@@ -288,16 +299,16 @@ entry_point(void)
     if (tick_timer > seconds_per_tick) {
       tick_timer -= seconds_per_tick;
 
-      PacketHeader data = {};
-      data.kind = PacketKind_Command;
-      net_send_to(&sock, &data, sizeof(data), server);
+      // Send the latest set of inputs to the server
+      if (cmd.inputs_count > 0) {
+        net_send_to(&sock, &cmd, sizeof(cmd), server);
+        cmd.inputs_count = 0;
+      }
 
       S32 bytes_received = net_receive_from(&sock, &client.world, sizeof(client.world), &server);
       if (bytes_received > 0) {
         printf("%s", "[Client] Received snapshot from server\n");
       }
-
-      Sleep(16);
     }
 
     cl_render();
