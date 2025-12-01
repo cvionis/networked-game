@@ -1,24 +1,14 @@
-A few things that need to be addressed (from a gameplay perspective):
+TODO
+  Networking
+  - Need to go ahead and make server aware of when player disconnects so it can free up
+    disconnected player's client/entity slot for another player and despawn the disconnected player.
+    * Client free list, entity free list.
+  - Cleanup pass over higher-level networking protocols on client and server
+  - Display latency on each client
+  - Test without using loopback interface (i.e. each player on different machine)
 
-- There is a major delay when showing movement of other player on your screen.
-   * Acknowledge that this latency is inevitable.
-   * Rather than processing client commands on a per-received basis, queue up each
-     client's commands and process all client's latest commands together in a server tick.
-
-    In my client main loop, I collect user input then execute a client tick (input is collected "outside"
-    that tick, so several inputs can belong to a single client tick). This client tick sends the collected
-    inputs in a single command packet.
-
-    When the server detects that it has received a command packet from a given client, it stores the inputs
-    from that command in that client's buffer (which is a circular buffer) which stores inputs. Then, in each
-    server tick, each client's input buffer is iterated over starting from the current read position and those
-    inputs are applied to that client's associated server-side entitiy.
-
-    For each client's input buffer i have a read and write index then. Write index is updated when populating
-    that buffer, read is updated when reading from that buffer in a server tick.
-
-- Need to go ahead and make server aware when player disconnects so it can free up
-  disconnected player's client/entity slot for another player and despawn the disconnected player.
+  Gameplay
+  - Improve quality of player movement. Give each player velocity and acceleration.
 
 ---
 

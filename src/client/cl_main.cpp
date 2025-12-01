@@ -12,12 +12,6 @@
 #include "net/net_inc.cpp"
 #include "protocol/protocol_inc.cpp"
 
-#define WIN32_LEAN_AND_MEAN
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <stdio.h>
-#pragma comment(lib, "Ws2_32.lib")
-
 #define SV_PORT 27015
 #define CL_TICK_RATE 60
 
@@ -249,7 +243,8 @@ entry_point(void)
   NET_Socket sock = net_socket_open(
     NET_AddressFamily_IPV4,
     NET_SocketType_Datagram,
-    NET_Protocol_UDP);
+    NET_Protocol_UDP
+  );
 
   net_socket_set_nonblocking(&sock, 1);
 
@@ -259,9 +254,11 @@ entry_point(void)
   server.ip_addr = net_ip_addr(S8("127.0.0.1"), NET_AddressFamily_IPV4);
 
   // Send a one-time "connect" packet to register this client on the server
-  PacketHeader data = {};
-  data.kind = PacketKind_Connect;
-  net_send_to(&sock, &data, sizeof(data), server);
+  {
+    PacketHeader hdr = {};
+    hdr.kind = PacketKind_Connect;
+    net_send_to(&sock, &hdr, sizeof(hdr), server);
+  }
 
   F32 tick_timer = 0;
   F32 seconds_per_tick = 1.f / CL_TICK_RATE;
@@ -280,17 +277,15 @@ entry_point(void)
 
     cl_get_input(client.window, &client.input, events);
 
-    if (cmd.inputs_count < 4) {
-      U8 frame_input_mask = 0;
-      frame_input_mask |= ((key_pressed(&client.input, Key_W)) << 0);
-      frame_input_mask |= ((key_pressed(&client.input, Key_A)) << 1);
-      frame_input_mask |= ((key_pressed(&client.input, Key_S)) << 2);
-      frame_input_mask |= ((key_pressed(&client.input, Key_D)) << 3);
+    U8 frame_input_mask = 0;
+    frame_input_mask |= ((key_pressed(&client.input, Key_W)) << 0);
+    frame_input_mask |= ((key_pressed(&client.input, Key_A)) << 1);
+    frame_input_mask |= ((key_pressed(&client.input, Key_S)) << 2);
+    frame_input_mask |= ((key_pressed(&client.input, Key_D)) << 3);
 
-      if (frame_input_mask) {
-        cmd.inputs[cmd.inputs_count] = frame_input_mask;
-        cmd.inputs_count += 1;
-      }
+    if (frame_input_mask) {
+      cmd.inputs[cmd.inputs_count] = frame_input_mask;
+      cmd.inputs_count = (cmd.inputs_count + 1) % 4;
     }
 
     F32 delta_time = get_frame_time_seconds();
@@ -312,6 +307,13 @@ entry_point(void)
     }
 
     cl_render();
+  }
+
+  // Send a 'disconnect' packet to the server so it knows to unregister this client
+  {
+    PacketHeader hdr = {};
+    hdr.kind = PacketKind_Disconnect;
+    net_send_to(&sock, &hdr, sizeof(hdr), server);
   }
 
   net_socket_close(&sock);

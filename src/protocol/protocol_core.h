@@ -2,6 +2,7 @@
 enum PacketKind {
   PacketKind_Null,
   PacketKind_Connect,
+  PacketKind_Disconnect,
   PacketKind_Command,
 };
 

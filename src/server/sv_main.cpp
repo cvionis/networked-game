@@ -8,17 +8,36 @@
 #include "net/net_inc.cpp"
 #include "protocol/protocol_inc.cpp"
 
-#define WIN32_LEAN_AND_MEAN
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#include <stdio.h>
-#pragma comment(lib, "Ws2_32.lib")
-
 #define SV_PORT 27015
 #define SV_TICK_RATE 10
 #define SV_CLIENTS_MAX 8
 #define SV_ENTITIES_MAX 8
 
+struct SV_EntityData {
+  S32 next;
+
+  V2F32 position;
+  V2F32 velocity;
+  V2F32 acceleration;
+  S32 health;
+};
+
+struct SV_Entity {
+  S32 idx;
+  S32 gen;
+};
+
+// @Note: With this approach:
+// - iteration over entities must check if the entity slot is empty somehow
+// - retrieving an entity should probably check a generation to make sure it wasn't deleted
+// - you must perform some basic bounds checking against SV_ENTITIES_MAX
+struct SV_World {
+  SV_EntityData entities[SV_ENTITIES_MAX + 1]; // item 0: free list, with first item as sentinel.
+  S32 entities_count;
+};
+
+
+#if 0
 struct Entity {
   V2F32 position;
   S32 health;
@@ -28,13 +47,17 @@ struct World {
   Entity entities[SV_ENTITIES_MAX];
   S32 entities_count;
 };
+#endif
 
 #define SV_CMD_BACKUP 256
 
 struct Client {
   NET_SocketAddress addr;
-  S32 id;     // Just an index into client array used mostly for debugging
-  S32 entity; // Index into entity array
+  S32 id; // Just an index into client array used mostly for debugging
+  #if 0
+  S32 entity;
+  #endif
+  SV_Entity entity;
 
   // Ring buffer for queued user commands
   U8 inputs[SV_CMD_BACKUP];
@@ -50,10 +73,70 @@ struct ServerState {
   Client clients[SV_CLIENTS_MAX];
   S32 clients_count;
 
+  #if 0
   World world;
+  #endif
+  SV_World world;
 };
 
 global ServerState server;
+
+static S32
+sv_entity_alloc(void)
+{
+  S32 idx = server.world.entities_count;
+
+  S32 free = server.world.entities[0].next;
+  server.world.entities[0].next = server.world.entities[free].next;
+  if (free) {
+    idx = free;
+  }
+
+  return idx;
+}
+
+static void
+sv_entity_delete(S32 idx)
+{
+  server.world.entities[idx].next = server.world.entities[0].next;
+  server.world.entities[0].next = idx;
+}
+
+static SV_Entity
+sv_entity_spawn(F32 x, F32 y)
+{
+  SV_Entity result = {};
+
+  S32 idx = sv_entity_alloc();
+  SV_EntityData *ent = &server.world.entities[idx];
+  ent->position.x = x;
+  ent->position.y = y;
+  ent->health = 100;
+
+  server.world.entities_count += 1;
+  result.idx = idx;
+  result.gen = 0;
+
+  return result;
+}
+
+static void
+sv_entity_despawn(SV_Entity entity)
+{
+  S32 idx = entity.idx;
+  sv_entity_delete(idx);
+
+  server.world.entities_count -= 1;
+  entity.gen += 1;
+}
+
+static SV_EntityData *
+sv_get_entity_data(SV_Entity entity)
+{
+  S32 idx = entity.idx;
+  SV_EntityData *result = &server.world.entities[idx];
+  return result;
+}
 
 function void
 os_sleep(S32 ms)
@@ -125,7 +208,7 @@ entry_point(void)
       }
 
       PacketHeader *hdr = (PacketHeader *)recv;
-      // New client connection
+      // Client connect
       if (hdr->kind == PacketKind_Connect) {
         if (!cached_client) {
           Assert(server.clients_count < SV_CLIENTS_MAX);
@@ -133,19 +216,35 @@ entry_point(void)
           Client *cl = &server.clients[server.clients_count];
           cl->addr = addr;
           cl->id = server.clients_count;
+          #if 0
           cl->entity = server.world.entities_count;
+          #endif
 
-          // Spawn a new entitiy in the world for the newly-connected client
+          F32 pos_x = 500.f;
+          F32 pos_y = 100.f + 100.f * server.world.entities_count;
+          cl->entity = sv_entity_spawn(pos_x, pos_y);
+
+          #if 0
+          // Spawn a new entity in the world for the newly-connected client
           Entity *ent = &server.world.entities[server.world.entities_count];
           F32 pos_x = 500.f;
           F32 pos_y = 100.f + 100.f * server.world.entities_count;
           ent->position = v2f32(pos_x, pos_y);
           ent->health = 100;
+          #endif
 
           server.clients_count += 1;
+          #if 0
           server.world.entities_count += 1;
+          #endif
 
           printf("[Server] Registered new client with id %d\n", cl->id);
+          printf("[Server] Spawned new entity at (%.2f, %.2f)\n", pos_x, pos_y);
+        }
+      }
+      // Client disconnect
+      else if (hdr->kind == PacketKind_Disconnect) {
+        if (cached_client) {
         }
       }
       // User command
@@ -170,11 +269,11 @@ entry_point(void)
       tick_timer -= seconds_per_tick;
 
       S32 cl_count = server.clients_count;
-      F32 move_speed = 6.f;
+      F32 move_speed = 10.f;
 
       for (S32 cl_idx = 0; cl_idx < cl_count; cl_idx += 1) {
         Client *cl = &server.clients[cl_idx];
-        Entity *ent = &server.world.entities[cl->entity];
+        SV_EntityData *ent_data = sv_get_entity_data(cl->entity);
 
         while (cl->inputs_read < cl->inputs_write) {
           U8 input_mask = cl->inputs[cl->inputs_read];
@@ -185,24 +284,14 @@ entry_point(void)
           B32 key_s = !!(input_mask & (1 << 2));
           B32 key_d = !!(input_mask & (1 << 3));
 
-          ent->position.y -= (F32)key_w * move_speed;
-          ent->position.y += (F32)key_s * move_speed;
-          ent->position.x += (F32)key_d * move_speed;
-          ent->position.x -= (F32)key_a * move_speed;
+          ent_data->position.y -= (F32)key_w * move_speed;
+          ent_data->position.y += (F32)key_s * move_speed;
+          ent_data->position.x -= (F32)key_a * move_speed;
+          ent_data->position.x += (F32)key_d * move_speed;
         }
       }
 
-      #if 0
-      S32 ent_count = server.world.entities_count;
-      for (S32 ent_idx = 0; ent_idx < ent_count; ent_idx += 1) {
-        Entity *ent = &server.world.entities[ent_idx];
-        if (ent->health > 0) {
-          ent->position.x += 6.f * delta_time + 0.5f*ent_idx;
-        }
-      }
-      #endif
-
-      World snapshot = server.world;
+      SV_World snapshot = server.world;
       for (S32 cl_idx = 0; cl_idx < cl_count; cl_idx += 1) {
         Client *cl = &server.clients[cl_idx];
         S32 bytes_sent = net_send_to(&sock, &snapshot, sizeof(snapshot), cl->addr);
