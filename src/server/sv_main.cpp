@@ -12,6 +12,7 @@
 #define SV_TICK_RATE 10
 #define SV_CLIENTS_MAX 8
 #define SV_ENTITIES_MAX 8
+#define SV_CMD_BACKUP 256
 
 struct SV_EntityData {
   S32 next;
@@ -28,35 +29,16 @@ struct SV_Entity {
 };
 
 // @Note: With this approach:
-// - iteration over entities must check if the entity slot is empty somehow
-// - retrieving an entity should probably check a generation to make sure it wasn't deleted
-// - you must perform some basic bounds checking against SV_ENTITIES_MAX
+// @Todo: perform some basic bounds checking against SV_ENTITIES_MAX, and either
+// reallocate/expand, or ignore new items after max capacity.
 struct SV_World {
   SV_EntityData entities[SV_ENTITIES_MAX + 1]; // item 0: free list, with first item as sentinel.
   S32 entities_count;
 };
 
-
-#if 0
-struct Entity {
-  V2F32 position;
-  S32 health;
-};
-
-struct World {
-  Entity entities[SV_ENTITIES_MAX];
-  S32 entities_count;
-};
-#endif
-
-#define SV_CMD_BACKUP 256
-
 struct Client {
   NET_SocketAddress addr;
   S32 id; // Just an index into client array used mostly for debugging
-  #if 0
-  S32 entity;
-  #endif
   SV_Entity entity;
 
   // Ring buffer for queued user commands
@@ -73,9 +55,6 @@ struct ServerState {
   Client clients[SV_CLIENTS_MAX];
   S32 clients_count;
 
-  #if 0
-  World world;
-  #endif
   SV_World world;
 };
 
@@ -216,27 +195,12 @@ entry_point(void)
           Client *cl = &server.clients[server.clients_count];
           cl->addr = addr;
           cl->id = server.clients_count;
-          #if 0
-          cl->entity = server.world.entities_count;
-          #endif
 
           F32 pos_x = 500.f;
           F32 pos_y = 100.f + 100.f * server.world.entities_count;
           cl->entity = sv_entity_spawn(pos_x, pos_y);
 
-          #if 0
-          // Spawn a new entity in the world for the newly-connected client
-          Entity *ent = &server.world.entities[server.world.entities_count];
-          F32 pos_x = 500.f;
-          F32 pos_y = 100.f + 100.f * server.world.entities_count;
-          ent->position = v2f32(pos_x, pos_y);
-          ent->health = 100;
-          #endif
-
           server.clients_count += 1;
-          #if 0
-          server.world.entities_count += 1;
-          #endif
 
           printf("[Server] Registered new client with id %d\n", cl->id);
           printf("[Server] Spawned new entity at (%.2f, %.2f)\n", pos_x, pos_y);

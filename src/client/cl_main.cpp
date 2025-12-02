@@ -20,13 +20,17 @@
 // for client to render the world.
 
 struct Entity {
+  S32 next;
+
   V2F32 position;
+  V2F32 velocity;
+  V2F32 acceleration;
   S32 health;
 };
 
 #define CL_ENTITIES_MAX 8
 struct World {
-  Entity entities[CL_ENTITIES_MAX];
+  Entity entities[CL_ENTITIES_MAX + 1];
   S32 entities_count;
 };
 
