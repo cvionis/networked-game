@@ -28,7 +28,6 @@ struct SV_Entity {
   S32 gen;
 };
 
-// @Note: With this approach:
 // @Todo: perform some basic bounds checking against SV_ENTITIES_MAX, and either
 // reallocate/expand, or ignore new items after max capacity.
 struct SV_World {
@@ -36,9 +35,11 @@ struct SV_World {
   S32 entities_count;
 };
 
-struct Client {
+struct SV_Client {
+  S32 next;
+  S32 id; // Just an index into client array used mostly for debugging (@Todo: Switch to handles for clients?)
+
   NET_SocketAddress addr;
-  S32 id; // Just an index into client array used mostly for debugging
   SV_Entity entity;
 
   // Ring buffer for queued user commands
@@ -52,7 +53,7 @@ struct ServerState {
   OS_Handle window;
   B32 quit;
 
-  Client clients[SV_CLIENTS_MAX];
+  SV_Client clients[SV_CLIENTS_MAX + 1]; // item 0: free list, with first item as sentinel.
   S32 clients_count;
 
   SV_World world;
@@ -70,15 +71,19 @@ sv_entity_alloc(void)
   if (free) {
     idx = free;
   }
+  // @Todo: Increment entity count in here.
 
   return idx;
 }
 
 static void
-sv_entity_delete(S32 idx)
+sv_entity_release(S32 idx)
 {
+  // @Todo: Clear data?
   server.world.entities[idx].next = server.world.entities[0].next;
   server.world.entities[0].next = idx;
+
+  // @Todo: Decrement entity count in here.
 }
 
 static SV_Entity
@@ -103,7 +108,7 @@ static void
 sv_entity_despawn(SV_Entity entity)
 {
   S32 idx = entity.idx;
-  sv_entity_delete(idx);
+  sv_entity_release(idx);
 
   server.world.entities_count -= 1;
   entity.gen += 1;
@@ -115,6 +120,36 @@ sv_get_entity_data(SV_Entity entity)
   S32 idx = entity.idx;
   SV_EntityData *result = &server.world.entities[idx];
   return result;
+}
+
+// @Todo: Consider using handle to client similar to how entities are handled.
+static SV_Client *
+sv_client_alloc(void)
+{
+  S32 idx = server.clients_count;
+
+  S32 free = server.clients[0].next;
+  server.clients[0].next = server.clients[free].next;
+  if (free) {
+    idx = free;
+  }
+
+  SV_Client *result = &server.clients[idx];
+  result->id = idx;
+
+  server.clients_count += 1;
+
+  return result;
+}
+
+static void
+sv_client_release(SV_Client *client)
+{
+  // @Todo: Clear data?
+  S32 idx = client->id;
+
+  server.clients[idx].next = server.clients[0].next;
+  server.clients[0].next = idx;
 }
 
 function void
@@ -175,11 +210,11 @@ entry_point(void)
     NET_SocketAddress addr = {};
     U8 recv[1024] = {};
     while (net_receive_from(&sock, &recv, sizeof(recv), &addr)) {
-      Client *cached_client = 0;
+      SV_Client *cached_client = 0;
 
       // Determine if the client we received this packet from is currently cached
       for (S32 cl_idx = 0; cl_idx < SV_CLIENTS_MAX; cl_idx += 1) {
-        Client *cl = &server.clients[cl_idx];
+        SV_Client *cl = &server.clients[cl_idx];
         if (socket_addr_cmp(addr, cl->addr)) {
           cached_client = cl;
           break;
@@ -190,17 +225,12 @@ entry_point(void)
       // Client connect
       if (hdr->kind == PacketKind_Connect) {
         if (!cached_client) {
-          Assert(server.clients_count < SV_CLIENTS_MAX);
-
-          Client *cl = &server.clients[server.clients_count];
-          cl->addr = addr;
-          cl->id = server.clients_count;
-
           F32 pos_x = 500.f;
           F32 pos_y = 100.f + 100.f * server.world.entities_count;
-          cl->entity = sv_entity_spawn(pos_x, pos_y);
 
-          server.clients_count += 1;
+          SV_Client *cl = sv_client_alloc();
+          cl->addr = addr;
+          cl->entity = sv_entity_spawn(pos_x, pos_y);
 
           printf("[Server] Registered new client with id %d\n", cl->id);
           printf("[Server] Spawned new entity at (%.2f, %.2f)\n", pos_x, pos_y);
@@ -209,12 +239,14 @@ entry_point(void)
       // Client disconnect
       else if (hdr->kind == PacketKind_Disconnect) {
         if (cached_client) {
+          sv_entity_despawn(cached_client->entity);
+          sv_client_release(cached_client);
         }
       }
       // User command
       else if (hdr->kind == PacketKind_Command) {
         if (cached_client) {
-          Client *cl = cached_client;
+          SV_Client *cl = cached_client;
           UserCommand *cmd = (UserCommand *)recv;
 
           U8 *inputs = cmd->inputs;
@@ -236,7 +268,7 @@ entry_point(void)
       F32 move_speed = 10.f;
 
       for (S32 cl_idx = 0; cl_idx < cl_count; cl_idx += 1) {
-        Client *cl = &server.clients[cl_idx];
+        SV_Client *cl = &server.clients[cl_idx];
         SV_EntityData *ent_data = sv_get_entity_data(cl->entity);
 
         while (cl->inputs_read < cl->inputs_write) {
@@ -257,7 +289,7 @@ entry_point(void)
 
       SV_World snapshot = server.world;
       for (S32 cl_idx = 0; cl_idx < cl_count; cl_idx += 1) {
-        Client *cl = &server.clients[cl_idx];
+        SV_Client *cl = &server.clients[cl_idx];
         S32 bytes_sent = net_send_to(&sock, &snapshot, sizeof(snapshot), cl->addr);
         printf("Bytes sent to client %d: %d\n", cl_idx, bytes_sent);
       }

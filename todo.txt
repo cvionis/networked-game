@@ -1,4 +1,9 @@
 TODO
+- In client loops: do not consider disconnected clients. Need a way to determine if a client is valid/connected
+  while iterating over clients.
+  -> result should be: server no longer sends packets to disconnected players; disconnecting and reconnecting should use same client
+     slot as one that just disconnected.
+
   Networking
   - Need to go ahead and make server aware of when player disconnects so it can free up
     disconnected player's client/entity slot for another player and despawn the disconnected player.
